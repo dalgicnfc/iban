@@ -41,7 +41,6 @@
       pointer-events: none;
     }
 
-    /* Logo Alanı */
     .brand-header {
       display: flex;
       align-items: center;
@@ -91,10 +90,7 @@
       border-radius: 999px;
     }
 
-    /* Form Alanları */
-    .field-group {
-      margin-bottom: 16px;
-    }
+    .field-group { margin-bottom: 16px; }
 
     .field-label {
       font-size: 0.72rem;
@@ -155,7 +151,6 @@
     .warn { color: #fbbf24; }
     .err { color: #f87171; }
 
-    /* Çıktı Kutusu */
     .output-box {
       background: rgba(11, 13, 18, 0.85);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -174,7 +169,6 @@
       font-family: inherit;
     }
 
-    /* Butonlar */
     .btn-group {
       display: flex;
       flex-direction: column;
@@ -258,7 +252,7 @@
         <span>Alıcı Adı Soyadı</span>
         <button type="button" class="clear-btn" onclick="resetForm()">Temizle</button>
       </div>
-      <input type="text" id="adInput" placeholder="Örn: Ahmet Yılmaz" oninput="generate()">
+      <input type="text" id="adInput" placeholder="Örn: İbrahim Berke Dalgıç" oninput="generate()">
     </div>
 
     <div class="field-group">
@@ -271,9 +265,9 @@
 
     <div class="field-group" style="margin-bottom: 0;">
       <div class="field-label">
-        <span>Oluşturulan Kart Linki</span>
+        <span>Sıkıştırılmış Kart Linki</span>
       </div>
-      <div class="output-box empty" id="fullUrlBox">Bilgileri girdiğinde link burada oluşacak...</div>
+      <div class="output-box empty" id="fullUrlBox">Bilgileri girdiğinde kısa link burada oluşacak...</div>
       <div class="status" id="byteStatus"></div>
     </div>
 
@@ -308,6 +302,30 @@
       ? new URL("./", window.location.href).href
       : "https://dalgicnfc.github.io/iban/";
 
+    const B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    const TR_MAP = {
+      "ç": "~c", "ğ": "~g", "ı": "~i", "ö": "~o", "ş": "~s", "ü": "~u",
+      "Ç": "~C", "Ğ": "~G", "İ": "~I", "Ö": "~O", "Ş": "~S", "Ü": "~U",
+      "~": "~~", "_": "~_", " ": "_"
+    };
+
+    function encodeName(str) {
+      return str.replace(/[çğıöşüÇĞİÖŞÜ~_ ]/g, ch => TR_MAP[ch] || ch);
+    }
+
+    function encodeIban(iban) {
+      if (/^TR\d{24}$/.test(iban)) {
+        let n = BigInt("1" + iban.slice(2));
+        let out = "";
+        while (n > 0n) {
+          out = B62[Number(n % 62n)] + out;
+          n /= 62n;
+        }
+        return out;
+      }
+      return "!" + iban;
+    }
+
     let currentFullUrl = "";
     let currentNfcUrl = "";
 
@@ -321,16 +339,19 @@
 
       if (rawIban.length === 0) {
         ibanStatus.textContent = "";
-      } else if (rawIban.startsWith("TR") && rawIban.length === 26) {
-        ibanStatus.textContent = "✓ Geçerli TR IBAN uzunluğu (26 karakter)";
+      } else if (/^TR\d{24}$/.test(rawIban)) {
+        ibanStatus.textContent = "✓ Geçerli TR IBAN (26 karakter → 14 karakter sıkıştırıldı)";
         ibanStatus.className = "status ok";
-      } else {
+      } else if (rawIban.startsWith("TR")) {
         ibanStatus.textContent = `Girilen uzunluk: ${rawIban.length} karakter (TR IBAN 26 karakter olmalıdır)`;
+        ibanStatus.className = "status warn";
+      } else {
+        ibanStatus.textContent = `Yabancı IBAN formatı algılandı (${rawIban.length} karakter)`;
         ibanStatus.className = "status warn";
       }
 
       if (!ad && !rawIban) {
-        fullUrlBox.textContent = "Bilgileri girdiğinde link burada oluşacak...";
+        fullUrlBox.textContent = "Bilgileri girdiğinde kısa link burada oluşacak...";
         fullUrlBox.classList.add("empty");
         byteStatus.textContent = "";
         testLink.style.display = "none";
@@ -339,11 +360,11 @@
         return;
       }
 
-      const url = new URL(BASE_URL);
-      if (ad) url.searchParams.set("ad", ad);
-      if (rawIban) url.searchParams.set("iban", rawIban);
+      const queryParts = [];
+      if (ad) queryParts.push("a=" + encodeURIComponent(encodeName(ad)).replace(/%7E/g, "~"));
+      if (rawIban) queryParts.push("i=" + encodeURIComponent(encodeIban(rawIban)));
 
-      currentFullUrl = url.toString();
+      currentFullUrl = BASE_URL + "?" + queryParts.join("&");
       currentNfcUrl = currentFullUrl.replace(/^https?:\/\//, "");
 
       fullUrlBox.textContent = currentFullUrl;
@@ -351,15 +372,16 @@
       testLink.href = currentFullUrl;
       testLink.style.display = "flex";
 
-      const ndefBytes = new TextEncoder().encode(currentNfcUrl).length + 6;
+      // NTAG213: 144 byte kullanıcı alanı - 7 byte NDEF/TLV başlık yükü = 137 byte kullanılabilir sınır
+      const ndefBytes = new TextEncoder().encode(currentNfcUrl).length + 7;
       if (ndefBytes <= 137) {
-        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (NTAG213 / NTAG215 uyumlu)`;
+        byteStatus.textContent = `✓ Çip Boyutu: ${ndefBytes} / 137 byte (NTAG213 uyumlu)`;
         byteStatus.className = "status ok";
       } else if (ndefBytes <= 492) {
-        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (NTAG213 sınırını aşıyor, NTAG215 kullan)`;
+        byteStatus.textContent = `Çip Boyutu: ${ndefBytes} / 137 byte (NTAG213 sınırını aşıyor, NTAG215 kullan)`;
         byteStatus.className = "status warn";
       } else {
-        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (Çok uzun, karakter kısalt)`;
+        byteStatus.textContent = `Çip Boyutu: ${ndefBytes} byte (Çok uzun, karakter kısalt)`;
         byteStatus.className = "status err";
       }
     }
