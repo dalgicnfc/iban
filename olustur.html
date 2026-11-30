@@ -252,7 +252,7 @@
         <span>Alıcı Adı Soyadı</span>
         <button type="button" class="clear-btn" onclick="resetForm()">Temizle</button>
       </div>
-      <input type="text" id="adInput" placeholder="Örn: İbrahim Berke Dalgıç" oninput="generate()">
+      <input type="text" id="adInput" placeholder="Örn: İbrahim Dalgıç" oninput="generate()">
     </div>
 
     <div class="field-group">
@@ -372,7 +372,6 @@
       testLink.href = currentFullUrl;
       testLink.style.display = "flex";
 
-      // NTAG213: 144 byte kullanıcı alanı - 7 byte NDEF/TLV başlık yükü = 137 byte kullanılabilir sınır
       const ndefBytes = new TextEncoder().encode(currentNfcUrl).length + 7;
       if (ndefBytes <= 137) {
         byteStatus.textContent = `✓ Çip Boyutu: ${ndefBytes} / 137 byte (NTAG213 uyumlu)`;
