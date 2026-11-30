@@ -41,7 +41,6 @@
       pointer-events: none;
     }
 
-    /* Logo Alanı */
     .brand-header {
       display: flex;
       align-items: center;
@@ -91,10 +90,7 @@
       border-radius: 999px;
     }
 
-    /* Bilgi Alanları */
-    .field-group {
-      margin-bottom: 18px;
-    }
+    .field-group { margin-bottom: 18px; }
 
     .field-label {
       font-size: 0.72rem;
@@ -103,9 +99,6 @@
       text-transform: uppercase;
       color: #94a3b8;
       margin-bottom: 7px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
     }
 
     .name-row {
@@ -155,7 +148,6 @@
       word-break: break-word;
     }
 
-    /* Ana Buton */
     .btn-copy-iban {
       width: 100%;
       margin-top: 6px;
@@ -176,9 +168,7 @@
       transition: transform 0.12s ease, background 0.2s ease;
     }
 
-    .btn-copy-iban:active {
-      transform: scale(0.98);
-    }
+    .btn-copy-iban:active { transform: scale(0.98); }
 
     .btn-copy-iban.copied {
       background: linear-gradient(135deg, #059669 0%, #10b981 100%);
@@ -235,9 +225,39 @@
   <div class="footer-note">DALGIÇ NFC • Dijital Kart Sistemleri</div>
 
   <script>
+    const B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    const TR_REV = {
+      "~c": "ç", "~g": "ğ", "~i": "ı", "~o": "ö", "~s": "ş", "~u": "ü",
+      "~C": "Ç", "~G": "Ğ", "~I": "İ", "~O": "Ö", "~S": "Ş", "~U": "Ü",
+      "~~": "~", "~_": "_"
+    };
+
+    function decodeName(str) {
+      return str.replace(/~[cgiosuCGIOSU~_]|_/g, tok => tok === "_" ? " " : (TR_REV[tok] || tok));
+    }
+
+    function decodeIban(code) {
+      if (!code) return "";
+      if (code.startsWith("!")) return code.slice(1).toUpperCase();
+      let n = 0n;
+      for (const ch of code) {
+        const idx = B62.indexOf(ch);
+        if (idx === -1) return code.toUpperCase();
+        n = n * 62n + BigInt(idx);
+      }
+      const str = n.toString();
+      return (str.startsWith("1") && str.length === 25) ? ("TR" + str.slice(1)) : code.toUpperCase();
+    }
+
     const params = new URLSearchParams(window.location.search);
-    const rawAd = (params.get("ad") || "").trim();
-    const rawIban = (params.get("iban") || "").replace(/\s+/g, "").toUpperCase();
+    // Önce yeni sıkıştırılmış parametreleri (a, i), yoksa eski parametreleri (ad, iban) oku
+    const rawAd = params.has("a")
+      ? decodeName(params.get("a")).trim()
+      : (params.get("ad") || "").trim();
+
+    const rawIban = params.has("i")
+      ? decodeIban(params.get("i")).replace(/\s+/g, "").toUpperCase()
+      : (params.get("iban") || "").replace(/\s+/g, "").toUpperCase();
 
     if (rawAd) {
       document.getElementById("nameDisplay").textContent = rawAd;
@@ -247,7 +267,6 @@
     }
 
     if (rawIban) {
-      // Ekranda 4'lü bloklar halinde okunaklı gösterim
       document.getElementById("ibanDisplay").textContent = rawIban.replace(/(.{4})/g, "$1 ").trim();
     }
 
