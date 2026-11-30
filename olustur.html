@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NFC IBAN Link Oluşturucu</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f1115; color: #f3f4f6; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
+    .container { background: #181b20; border: 1px solid #2a2f3a; padding: 24px; border-radius: 14px; width: 100%; max-width: 440px; }
+    h1 { font-size: 1.2rem; margin: 0 0 18px 0; font-weight: 600; color: #fff; }
+    label { display: block; font-size: 0.85rem; color: #9ca3af; margin-bottom: 6px; }
+    input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #323846; background: #111318; color: #fff; font-size: 0.95rem; margin-bottom: 14px; outline: none; }
+    input:focus { border-color: #0070f3; }
+    .status { font-size: 0.8rem; margin-top: -8px; margin-bottom: 14px; }
+    .ok { color: #34d399; }
+    .warn { color: #fbbf24; }
+    .err { color: #f87171; }
+    .output-box { background: #111318; border: 1px solid #2a2f3a; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 0.82rem; word-break: break-all; color: #93c5fd; min-height: 44px; margin-bottom: 12px; }
+    .btn-group { display: flex; flex-direction: column; gap: 8px; }
+    button, a.test-btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 0.92rem; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; display: block; }
+    .btn-primary { background: #0070f3; color: #fff; }
+    .btn-secondary { background: #262b36; color: #e5e7eb; }
+    a.test-btn { background: #1f2937; color: #93c5fd; border: 1px solid #374151; }
+    button:active { opacity: 0.85; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>NFC IBAN Link Oluşturucu</h1>
+
+    <label for="adInput">Ad Soyad</label>
+    <input type="text" id="adInput" placeholder="Örn: Ahmet Yılmaz" oninput="generate()">
+
+    <label for="ibanInput">IBAN (Boşluklu yapıştırabilirsin, otomatik temizlenir)</label>
+    <input type="text" id="ibanInput" placeholder="TR00 0000 0000 0000 0000 0000 00" oninput="generate()">
+    <div class="status" id="ibanStatus"></div>
+
+    <label>Oluşturulan Tam Link</label>
+    <div class="output-box" id="fullUrlBox">Bilgileri girdiğinde link burada oluşacak...</div>
+    <div class="status" id="byteStatus"></div>
+
+    <div class="btn-group">
+      <button class="btn-primary" id="copyNfcBtn" onclick="copyText('nfc')">NFC Tools İçin Kopyala (https:// hariç)</button>
+      <button class="btn-secondary" id="copyFullBtn" onclick="copyText('full')">Tam Linki Kopyala (Test / QR için)</button>
+      <a class="test-btn" id="testLink" href="#" target="_blank" style="display:none;">Yeni Sekmede Test Et</a>
+    </div>
+  </div>
+
+  <script>
+    const BASE_URL = window.location.protocol.startsWith("http")
+      ? new URL("./", window.location.href).href
+      : "https://dalgicnfc.github.io/iban/";
+
+    let currentFullUrl = "";
+    let currentNfcUrl = "";
+
+    function generate() {
+      const ad = document.getElementById("adInput").value.trim();
+      const rawIban = document.getElementById("ibanInput").value.replace(/\s+/g, "").toUpperCase();
+      const ibanStatus = document.getElementById("ibanStatus");
+      const byteStatus = document.getElementById("byteStatus");
+      const fullUrlBox = document.getElementById("fullUrlBox");
+      const testLink = document.getElementById("testLink");
+
+      if (rawIban.length === 0) {
+        ibanStatus.textContent = "";
+      } else if (rawIban.startsWith("TR") && rawIban.length === 26) {
+        ibanStatus.textContent = "Geçerli TR IBAN uzunluğu (26 karakter)";
+        ibanStatus.className = "status ok";
+      } else {
+        ibanStatus.textContent = `Dikkat: Girilen uzunluk ${rawIban.length} karakter (TR IBAN 26 karakter olmalıdır)`;
+        ibanStatus.className = "status warn";
+      }
+
+      if (!ad && !rawIban) {
+        fullUrlBox.textContent = "Bilgileri girdiğinde link burada oluşacak...";
+        byteStatus.textContent = "";
+        testLink.style.display = "none";
+        currentFullUrl = "";
+        currentNfcUrl = "";
+        return;
+      }
+
+      const url = new URL(BASE_URL);
+      if (ad) url.searchParams.set("ad", ad);
+      if (rawIban) url.searchParams.set("iban", rawIban);
+
+      currentFullUrl = url.toString();
+      currentNfcUrl = currentFullUrl.replace(/^https?:\/\//, "");
+
+      fullUrlBox.textContent = currentFullUrl;
+      testLink.href = currentFullUrl;
+      testLink.style.display = "block";
+
+      // NDEF URI kaydında https:// öneki 1 byte yer kaplar + yaklaşık 5 byte NDEF başlık yükü eklenir
+      const ndefBytes = new TextEncoder().encode(currentNfcUrl).length + 6;
+      if (ndefBytes <= 137) {
+        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (NTAG213 / NTAG215 uyumlu)`;
+        byteStatus.className = "status ok";
+      } else if (ndefBytes <= 492) {
+        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (NTAG213 sınırını aşıyor, NTAG215 kullan)`;
+        byteStatus.className = "status warn";
+      } else {
+        byteStatus.textContent = `Çip Boyutu: ~${ndefBytes} byte (Çok uzun, karakter kısalt)`;
+        byteStatus.className = "status err";
+      }
+    }
+
+    function copyText(type) {
+      const text = type === "nfc" ? currentNfcUrl : currentFullUrl;
+      if (!text) return;
+
+      navigator.clipboard.writeText(text).then(() => {
+        const btnId = type === "nfc" ? "copyNfcBtn" : "copyFullBtn";
+        const btn = document.getElementById(btnId);
+        const original = btn.textContent;
+        btn.textContent = "Kopyalandı";
+        setTimeout(() => btn.textContent = original, 1800);
+      });
+    }
+  </script>
+</body>
+</html>
